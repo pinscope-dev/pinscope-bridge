@@ -1,0 +1,1175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pinscope Bridge</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%2317191c' stroke-width='2'%3E%3Cpath d='M3.5 11H7M3.5 16H7M3.5 21H7M25 11h3.5M25 16h3.5M25 21h3.5'/%3E%3Crect x='7' y='7' width='18' height='18' rx='3.5' stroke-width='2.2'/%3E%3C/g%3E%3Cpath stroke='%230a7183' stroke-width='2.2' d='M10.5 18h2.5l2-6.5 3 9.5 2-5.5h1.5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* The Pinscope drawing-sheet look (paper and night), same tokens as the dashboard's style.css.
+ * Teal is only in the logo. */
+@font-face{font-family:"IBM Plex Sans";font-weight:400 500;font-display:swap;src:url(fonts/plex-sans-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600 700;font-display:swap;src:url(fonts/plex-sans-600.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400 700;font-display:swap;src:url(fonts/plex-mono-400.woff2) format("woff2")}
+:root{
+  --canvas:#f6f4ee;--surface:#fffdf8;--inset:#efece3;--hover:#ebe7dc;--line:#dcd7ca;--line-strong:#17191c;
+  --ink:#17191c;--ink-2:#3e4248;--ink-3:#63676d;--paper:#fffdf8;--logo:#0a7183;
+  --accent:#1f4fa8;--accent-wash:rgba(31,79,168,.09);
+  --good:#1d7a3a;--good-wash:rgba(29,122,58,.1);--warn:#8a5a00;--warn-wash:rgba(138,90,0,.1);
+  --bad:#c8352b;--bad-wash:rgba(200,53,43,.08);--overlay:rgba(23,25,28,.36);
+  --lift:0 0 0 1px var(--ink),6px 6px 0 -1px rgba(23,25,28,.12);
+  --term:#fffdf8;--term-ink:#17191c;--term-dim:#63676d;
+  --sans:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"IBM Plex Mono","Cascadia Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:2px;--r-s:2px;color-scheme:light
+}
+:root[data-theme=dark]{
+  --canvas:#0e1113;--surface:#14181b;--inset:#0b0d0f;--hover:#1b2024;--line:#262b30;--line-strong:#59616a;
+  --ink:#e7e9e4;--ink-2:#c3c7c1;--ink-3:#8f969c;--paper:#0e1113;--logo:#3cc6d6;
+  --accent:#7aa8ff;--accent-wash:rgba(122,168,255,.13);--good:#4fc27a;--good-wash:rgba(79,194,122,.12);
+  --warn:#e0b040;--warn-wash:rgba(224,176,64,.12);--bad:#ff6b4f;--bad-wash:rgba(255,107,79,.12);
+  --overlay:rgba(0,0,0,.62);--lift:0 0 0 1px var(--line-strong),6px 6px 0 -1px rgba(0,0,0,.5);--term:#0b0d0f;--term-ink:#e7e9e4;--term-dim:#8f969c;color-scheme:dark
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--canvas);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent)}
+.mono{font-family:var(--mono)}
+.muted{color:var(--ink-3)}
+/* ---- top bar ---- */
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line-strong);background:var(--surface);position:relative;z-index:3}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none}
+.brand b{font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand .name{color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22vw}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:2px;border:1px solid var(--line-strong);background:var(--surface);font:12px var(--mono);color:var(--ink-2);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ink-3);flex:none}
+.pill.ok i{background:var(--good)}
+.pill.warn i{background:var(--warn)}
+.pill.bad i{background:var(--bad)}
+.pill.live i{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.iconbtn{width:32px;height:32px;display:inline-grid;place-items:center;border-radius:var(--r-s);border:1px solid transparent;background:none;cursor:pointer;color:var(--ink-2)}
+.iconbtn:hover{background:var(--hover);border-color:var(--line)}
+.iconbtn svg{width:18px;height:18px}
+/* ---- layout ---- */
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:14px;min-height:0}
+
+.term-wrap{display:flex;flex-direction:column;min-height:0;border-radius:var(--r);overflow:hidden;border:1px solid var(--line-strong);background:var(--term)}
+aside{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0;padding-bottom:6px}
+/* ---- terminal toolbar ---- */
+.tbar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.07);color:var(--term-ink)}
+.tbar .sp{flex:1}
+.tb{height:28px;padding:0 10px;border-radius:2px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#c3cad1;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap}
+.tb:hover{background:rgba(255,255,255,.09)}
+.tb.on{background:rgba(122,168,255,.16);border-color:rgba(122,168,255,.45);color:#cfe0ff}
+.tb svg{width:14px;height:14px}
+.search{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:2px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.25);min-width:0;flex:0 1 260px}
+.search input{background:none;border:0;outline:0;color:#e7ecf0;width:100%;font-size:12.5px;min-width:60px}
+.search .cnt{color:#7d8790;font-size:11.5px;white-space:nowrap}
+.search svg{width:14px;height:14px;color:#7d8790;flex:none}
+/* ---- terminal ---- */
+.term{flex:1;overflow:auto;padding:10px 0 4px;font:12.5px/1.55 var(--mono);color:var(--term-ink);outline:0;position:relative;min-height:0;scrollbar-color:#2b3239 transparent}
+.term:focus-visible{box-shadow:inset 0 0 0 1px rgba(122,168,255,.4)}
+.term.raw{box-shadow:inset 0 0 0 2px rgba(122,168,255,.55)}
+.ln{display:flex;padding:0 14px;white-space:pre-wrap;word-break:break-all;min-height:1.55em}
+.ln:hover{background:rgba(255,255,255,.035)}
+.ln .ts{flex:none;width:96px;color:var(--term-dim);user-select:none;display:none}
+.term.showts .ln .ts{display:block}
+.ln .tx-mark{color:#7aa8ff;user-select:none}
+.ln .c{flex:1;min-width:0}
+.ln.err{background:rgba(255,92,92,.09);box-shadow:inset 2px 0 0 #ff6b6b}
+.ln.err .c{color:#ffb4ae}
+.ln.warn{background:rgba(224,176,64,.07);box-shadow:inset 2px 0 0 #e0b040}
+.ln.warn .c{color:#f2d68b}
+.ln.tx .c{color:#a9c6ff}
+.ln.sys .c{color:#8f98a2;font-style:italic}
+.ln.hit{background:rgba(255,214,10,.12)}
+mark{background:#ffd60a;color:#111;border-radius:2px;padding:0 1px}
+.cursor{display:inline-block;width:7px;height:1.1em;vertical-align:text-bottom;background:#7aa8ff;animation:blink 1s steps(1) infinite;margin-left:1px}
+@keyframes blink{50%{opacity:0}}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#5d6770;text-align:center;font-family:var(--sans);pointer-events:none}
+.empty b{display:block;color:#aab3bb;font-weight:500;font-size:15px;margin-bottom:4px}
+.jump{position:absolute;right:18px;bottom:68px;display:none;z-index:2}
+.jump.show{display:inline-flex}
+.hex{font:12px/1.6 var(--mono);color:#c9d1d8;padding:0 14px;white-space:pre}
+.hex .o{color:#5f6a74}.hex .a{color:#a9c6ff}.hex .t{color:#56c9a0}
+/* ansi */
+.b{font-weight:700}.u{text-decoration:underline}.dim{opacity:.65}
+.f0{color:#5c6670}.f1{color:#ff6b6b}.f2{color:#56d69a}.f3{color:#f2c94c}.f4{color:#6ea8ff}.f5{color:#d58cff}.f6{color:#4fd1e0}.f7{color:#dfe5ea}
+.f8{color:#87919b}.f9{color:#ff8c87}.f10{color:#7fe8b5}.f11{color:#ffe07a}.f12{color:#9cc3ff}.f13{color:#e6b0ff}.f14{color:#86e9f3}.f15{color:#fff}
+.g0{background:#2a3036}.g1{background:#6b1f1f}.g2{background:#1e5a3c}.g3{background:#6a5512}.g4{background:#1f3a6b}.g5{background:#53266b}.g6{background:#165a63}.g7{background:#9aa4ad;color:#111}
+/* ---- input ---- */
+.inbar{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025);align-items:center}
+.prompt{flex:1;display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:2px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.3);min-width:0}
+.prompt:focus-within{border-color:rgba(122,168,255,.6);box-shadow:0 0 0 3px rgba(122,168,255,.15)}
+.prompt span{color:#7aa8ff;font-family:var(--mono);user-select:none}
+.prompt input{flex:1;background:none;border:0;outline:0;color:#eef2f5;font-family:var(--mono);font-size:13px;min-width:0}
+.inbar select{height:38px;border-radius:2px;border:1px solid rgba(255,255,255,.12);background:#15191d;color:#c3cad1;padding:0 8px;font-size:12.5px}
+.send{height:38px;padding:0 18px;border-radius:2px;border:0;background:#e7e9e4;color:#0e1113;font-weight:600;cursor:pointer}
+.send:hover{filter:brightness(1.08)}
+.foot{display:flex;gap:16px;padding:6px 14px 8px;color:#6f7983;font:11.5px var(--mono);flex-wrap:wrap}
+.foot b{color:#aab3bb;font-weight:500}
+/* ---- the console on paper, in the light theme ---- */
+:root[data-theme=light] .tbar{background:var(--inset);border-color:var(--line)}
+:root[data-theme=light] .tb{background:var(--surface);border-color:var(--line);color:var(--ink-2)}
+:root[data-theme=light] .tb:hover{background:var(--hover)}
+:root[data-theme=light] .tb.on{background:var(--accent-wash);border-color:var(--accent);color:var(--accent)}
+:root[data-theme=light] .search{background:var(--surface);border-color:var(--line)}
+:root[data-theme=light] .search input,:root[data-theme=light] .prompt input{color:var(--ink)}
+:root[data-theme=light] .search .cnt,:root[data-theme=light] .search svg,:root[data-theme=light] .foot,:root[data-theme=light] .empty,:root[data-theme=light] .ln.sys .c,:root[data-theme=light] .hex .o{color:var(--ink-3)}
+:root[data-theme=light] .foot b,:root[data-theme=light] .empty b,:root[data-theme=light] .hex{color:var(--ink-2)}
+:root[data-theme=light] .term{scrollbar-color:#bdb8aa transparent}
+:root[data-theme=light] .ln:hover{background:rgba(23,25,28,.04)}
+:root[data-theme=light] .ln.err{background:var(--bad-wash);box-shadow:inset 2px 0 0 var(--bad)}
+:root[data-theme=light] .ln.err .c{color:#a3261d}
+:root[data-theme=light] .ln.warn{background:var(--warn-wash);box-shadow:inset 2px 0 0 var(--warn)}
+:root[data-theme=light] .ln.warn .c{color:#744b00}
+:root[data-theme=light] .ln.tx .c,:root[data-theme=light] .ln .tx-mark,:root[data-theme=light] .prompt span,:root[data-theme=light] .hex .a{color:var(--accent)}
+:root[data-theme=light] .ln.hit{background:rgba(255,214,10,.28)}
+:root[data-theme=light] .hex .t{color:var(--good)}
+:root[data-theme=light] .cursor{background:var(--accent)}
+:root[data-theme=light] .inbar{background:var(--inset);border-color:var(--line)}
+:root[data-theme=light] .prompt{background:var(--surface);border-color:var(--line)}
+:root[data-theme=light] .inbar select{background:var(--surface);border-color:var(--line);color:var(--ink-2)}
+:root[data-theme=light] .send{background:var(--ink);color:var(--paper)}
+:root[data-theme=light] .f0{color:#17191c}
+:root[data-theme=light] .f1{color:#b3261e}
+:root[data-theme=light] .f2{color:#1d7a3a}
+:root[data-theme=light] .f3{color:#8a5a00}
+:root[data-theme=light] .f4{color:#1f4fa8}
+:root[data-theme=light] .f5{color:#8a2fa8}
+:root[data-theme=light] .f6{color:#0a6b7a}
+:root[data-theme=light] .f7{color:#3e4248}
+:root[data-theme=light] .f8{color:#63676d}
+:root[data-theme=light] .f9{color:#c8352b}
+:root[data-theme=light] .f10{color:#1a7537}
+:root[data-theme=light] .f11{color:#7d5200}
+:root[data-theme=light] .f12{color:#2a5fc0}
+:root[data-theme=light] .f13{color:#9a3ab8}
+:root[data-theme=light] .f14{color:#0a7183}
+:root[data-theme=light] .f15{color:#17191c}
+:root[data-theme=light] .g0{background:#d9d5c9}
+:root[data-theme=light] .g1{background:#f3c9c4}
+:root[data-theme=light] .g2{background:#c5e6cf}
+:root[data-theme=light] .g3{background:#f0dfae}
+:root[data-theme=light] .g4{background:#c9d8f3}
+:root[data-theme=light] .g5{background:#e6cdf0}
+:root[data-theme=light] .g6{background:#c0e3e8}
+:root[data-theme=light] .g7{background:#e4e0d4;color:#17191c}
+/* ---- status, guide, More ---- */
+.say{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13.5px;color:var(--ink);min-width:0}
+.say i{width:9px;height:9px;border-radius:50%;background:var(--ink-3);flex:none}
+.say.ok i{background:var(--good)}.say.warn i{background:var(--warn)}.say.bad i{background:var(--bad)}
+.say.wait i{animation:pulse 1.6s infinite}
+main{grid-template-columns:minmax(0,1fr)}
+body.more main{grid-template-columns:minmax(0,1fr) 330px}
+.tb{height:34px;padding:0 12px;font-size:13px}.tb .sw{width:26px;height:14px;border:1px solid currentColor;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:8px;height:8px;background:currentColor;transition:transform .15s}
+.pwr[aria-checked=true] .sw{background:var(--good);border-color:var(--good)}
+.pwr[aria-checked=true] .sw::after{transform:translateX(12px);background:var(--paper)}
+.search{height:34px}
+.linkb{border:0;background:none;padding:4px 0;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px;font:inherit;text-align:left}
+.foot{align-items:center;font-family:var(--sans)}.foot .sp{flex:1}.foot .linkb{padding:0;color:inherit}.foot .linkb.on{color:var(--bad);font-weight:600}
+.cmds{padding:8px 10px}
+.guide{display:none;flex:1;overflow:auto;background:var(--surface);color:var(--ink)}
+.g-in{max-width:620px;margin:0 auto;padding:34px 22px 28px}
+.guide h1{font-size:24px;letter-spacing:-.02em;margin:0 0 22px}
+.guide ol{list-style:none;margin:0;padding:0;counter-reset:g}
+.guide li{counter-increment:g;position:relative;padding:0 0 22px 44px;font-size:14.5px}
+.guide li::before{content:counter(g);position:absolute;left:0;top:-3px;width:27px;height:27px;border:1px solid var(--line-strong);display:grid;place-items:center;font:13px var(--mono)}
+.guide li:not(:last-child)::after{content:"";position:absolute;left:13px;top:28px;bottom:6px;width:1px;background:var(--line)}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kinds button{border:1px solid var(--line-strong);background:var(--surface);padding:11px 12px;text-align:left;cursor:pointer;border-radius:2px;font-size:13.5px;font-weight:600;line-height:1.3}
+.kinds button:hover{background:var(--hover)}
+.kinds small{display:block;font-weight:400;font-size:12px;color:var(--ink-3);margin-top:3px}
+.kinds button.on{background:var(--ink);color:var(--paper)}.kinds button.on small{color:inherit;opacity:.75}
+.g-in.start li+li{display:none}.g-in.start li::after{display:none}
+.g-note{margin:8px 0;font-size:13px;color:var(--ink-2)}.g-note:empty{display:none}.g-note.warn{padding:10px 12px;border:1px solid var(--warn);background:var(--warn-wash);color:var(--ink)}
+.wires{margin:10px 0 6px;border:1px solid var(--line-strong);font:13.5px var(--mono)}
+.wires div{display:grid;grid-template-columns:1fr 60px 1fr;align-items:center;padding:8px 14px}
+.wires div+div{border-top:1px solid var(--line)}
+.wires .h{font:12px var(--sans);color:var(--ink-3);background:var(--inset)}
+.wires span:last-child{text-align:right}
+.wires i{height:3px;background:var(--w)}
+.wires small{color:var(--ink-3);font-size:12px}
+.g-go{display:flex;align-items:center;gap:14px;margin-top:10px;flex-wrap:wrap}.g-res{flex:1;min-width:180px}.g-res .detect{margin:0}
+.btn.big{height:42px;padding:0 20px;font-size:14.5px}.btn.wide{width:100%}
+.g-fail{margin:0 0 18px 44px;padding:12px 14px;border:1px solid var(--warn);background:var(--warn-wash);font-size:13.5px}
+.g-fail ul{margin:6px 0 0;padding-left:18px}.g-fail li{padding:0 0 4px;font-size:13.5px}.g-fail li::before,.g-fail li::after{display:none!important}
+.g-in>.linkb{margin-left:44px}
+body.nodev .guide{display:block}
+body.nodev .tbar,body.nodev .term,body.nodev .inbar,body.nodev .foot,body.nodev .cmds,body.nodev .jump{display:none}
+.m-head{display:none;align-items:center;justify-content:space-between}.m-head h2{margin:0;font-size:17px}
+aside .card{padding:0;flex:none}
+aside summary{padding:12px 14px;font-weight:600;font-size:14px;cursor:pointer;list-style:none;display:flex;align-items:center}
+aside summary::-webkit-details-marker{display:none}
+aside summary::after{content:"+";margin-left:auto;font:16px var(--mono);color:var(--ink-3)}
+aside details[open]>summary::after{content:"–"}
+aside details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+aside details>*:not(summary){margin-left:14px;margin-right:14px}
+aside details>*:last-child{margin-bottom:14px}
+aside details>.btn.wide{width:calc(100% - 28px)}
+aside p.muted,aside .muted{font-size:12.5px;margin-top:0;margin-bottom:10px}
+aside .detect{min-height:0;margin-top:6px;margin-bottom:10px}
+.acts3{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;margin-bottom:10px;font-size:12.5px;color:var(--ink-3)}.acts3 .btn{color:var(--ink)}.acts3 .btn.on{color:var(--warn)}
+aside details>.check{margin:0 14px 10px}
+.tabs{display:flex;margin-bottom:18px}.tabs button{flex:1;padding:9px 6px;font-size:13.5px}
+/* ---- cards ---- */
+.card{background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r);padding:14px}
+aside{counter-reset:card}
+.card h3{counter-increment:card;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--line-strong);min-height:37px;font-size:14px;color:var(--ink);font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3::before{content:"[" counter(card,decimal-leading-zero) "]";font:12px var(--mono);color:var(--bad)}
+.card h3 .r{margin-left:auto;font-weight:400;font-size:12.5px}
+.btn{height:34px;padding:0 12px;border-radius:var(--r-s);border:1px solid var(--line-strong);background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn:active{transform:translateY(1px)}
+.btn svg{width:15px;height:15px}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.accent{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.primary:hover,.btn.accent:hover{background:var(--ink-2)}
+.btn.danger{color:var(--bad)}
+.btn.small{height:28px;padding:0 9px;font-size:12.5px}
+.btn.on{background:var(--warn-wash);border-color:var(--warn);color:var(--warn)}
+.btn:disabled,.tb:disabled{opacity:.45;cursor:not-allowed}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.power{display:flex;align-items:center;gap:14px;padding:12px;border-radius:var(--r-s);background:var(--inset);margin-bottom:10px}
+.power .lbl{flex:1}
+.power .lbl b{display:block;font-size:15px}
+.power .lbl span{font-size:12.5px;color:var(--ink-3)}
+.switch{width:58px;height:32px;border-radius:2px;border:1px solid var(--line-strong);background:var(--hover);position:relative;cursor:pointer;transition:background .2s;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:1px;background:var(--ink);transition:transform .2s}
+.switch.on{background:var(--good)}
+.switch.on::after{transform:translateX(26px);background:var(--paper)}
+.row{display:flex;gap:8px;align-items:center}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.field label{font-size:12.5px;color:var(--ink-2);font-weight:500}
+.field .hint{font-size:12px;color:var(--ink-3)}
+.in,select.in{height:34px;border-radius:var(--r-s);border:1px solid var(--line-strong);background:var(--surface);padding:0 10px;width:100%;min-width:0}
+.in:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:13px;margin:8px 0;cursor:pointer}
+.check input{margin-top:3px;accent-color:var(--accent)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13px}
+.kv dt{color:var(--ink-3)}.kv dd{margin:0;text-align:right;font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spark{width:100%;height:44px;display:block;margin-bottom:10px}
+.macros{display:flex;flex-wrap:wrap;gap:6px}
+.macro{position:relative}
+.macro .x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:11px;line-height:18px;cursor:pointer;display:none;padding:0}
+.editing .macro .x{display:block}
+.events{list-style:none;margin:0;padding:0;font-size:12.5px;max-height:190px;overflow:auto}
+.events li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.events li:last-child{border:0}
+.events time{color:var(--ink-3);font-family:var(--mono);font-size:11.5px;flex:none;padding-top:1px}
+.events .who{color:var(--ink-3)}
+.watch{display:flex;flex-direction:column;gap:6px}
+.watch .w{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border-radius:2px;background:var(--inset)}
+.watch .w code{flex:1;font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watch .w .n{font-family:var(--mono);font-size:12px;min-width:20px;text-align:center;border-radius:2px;padding:0 6px;background:var(--line)}
+.watch .w .n.hot{background:var(--bad);color:#fff}
+.watch .w button{border:0;background:none;color:var(--ink-3);cursor:pointer;padding:0 2px}
+.gpio{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:13px}
+.led{width:12px;height:12px;border-radius:50%;background:var(--line-strong);display:inline-block}
+.led.on{background:var(--good)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-s);overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:4px 10px;font-size:12.5px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--paper)}
+.detect{font-size:12.5px;color:var(--ink-3);margin-top:8px;min-height:18px}
+.bar{height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:6px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.ro .ctl{opacity:.45;pointer-events:none}
+.lockbar{display:none;align-items:center;gap:10px;padding:9px 14px;background:var(--warn-wash);color:var(--warn);border-bottom:1px solid var(--line);font-size:13px}
+.ro .lockbar{display:flex}
+.lockbar input{width:120px;height:28px}
+/* ---- dialogs ---- */
+.scrim{position:fixed;inset:0;background:var(--overlay);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+.scrim.show{display:flex}
+.dlg{background:var(--surface);border-radius:2px;box-shadow:var(--lift);width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.dlg header{position:sticky;top:0;border-radius:2px 14px 0 0}
+.dlg header h2{margin:0;font-size:16px}
+.dlg .body{padding:16px 18px}
+.dlg h4{margin:22px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line-strong);font-size:14px;font-weight:600;color:var(--ink)}
+.dlg h4:first-child{margin-top:0}
+.dlg .acts{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--surface)}
+.nets{border:1px solid var(--line-strong);border-radius:var(--r-s);max-height:210px;overflow:auto;margin-bottom:10px}
+.nets button{display:flex;width:100%;align-items:center;gap:10px;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left}
+.nets button:last-child{border:0}
+.nets button:hover,.nets button.sel{background:var(--accent-wash)}
+.nets .bars{margin-left:auto;display:inline-flex;gap:2px;align-items:flex-end;height:12px}
+.nets .bars i{width:3px;background:var(--line);border-radius:1px}
+.nets .bars i.f{background:var(--accent)}
+.welcome{text-align:center;padding:26px 22px 6px}
+.welcome h1{margin:14px 0 6px;font-size:22px;letter-spacing:-.02em}
+.welcome p{margin:0 auto;color:var(--ink-2);max-width:400px}
+.steps{display:flex;justify-content:center;gap:6px;margin:16px 0 0}
+.steps i{width:28px;height:4px;border-radius:2px;background:var(--line)}
+.steps i.on{background:var(--ink)}
+.zones{display:grid;grid-template-columns:repeat(8,1fr);border-bottom:1px solid var(--line-strong);font:11px/22px var(--mono);color:var(--ink-3);text-align:center}
+.zones span+span{border-left:1px solid var(--line-strong)}
+.toasts{position:fixed;left:50%;transform:translateX(-50%);top:62px;align-items:center;width:max-content;max-width:calc(100% - 32px);display:flex;flex-direction:column;gap:8px;z-index:30}
+.toast{background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:2px;box-shadow:var(--lift);font-size:13px;max-width:360px;animation:tin .2s ease-out}
+.toast.bad{background:var(--bad);color:var(--paper)}
+@keyframes tin{from{transform:translateY(8px);opacity:0}}
+.kbd{font-family:var(--mono);font-size:11.5px;padding:1px 6px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:2px;background:var(--inset)}
+.help td{padding:5px 10px 5px 0;font-size:13px}
+@media (max-width:980px){
+  /* More slides over the page instead of squeezing it */
+  body.more main{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;inset:0 0 0 auto;width:min(400px,100%);background:var(--canvas);z-index:15;padding:14px;border-left:1px solid var(--line-strong)}
+  .m-head{display:flex}
+}
+@media (max-width:640px){
+  html,body{height:100dvh}
+  header{flex-wrap:wrap;gap:4px 8px;padding:8px 12px}
+  .brand{flex:1}
+  .brand b{display:none}.brand .name{color:var(--ink);font-weight:600;max-width:52vw}
+  .say{order:3;width:100%;margin:0;padding-bottom:2px}
+  main{padding:8px}
+  .tbar{flex-wrap:wrap}
+  .search{order:5;flex:1 1 100%}
+  #t-filter{order:6}
+  .tb{height:40px}.search{height:40px}.search input{font-size:16px}
+  .term{font-size:11.5px}
+  .ln{padding:0 10px}
+  .ln .ts{width:62px;overflow:hidden;white-space:nowrap}
+  .prompt,.send{height:44px}.prompt input,.in,select.in{font-size:16px}
+  .in,select.in{height:42px}
+  .btn{min-height:38px}
+  .foot{gap:14px}
+  .foot .linkb{padding:6px 0}
+  .lockbar{flex-wrap:wrap}
+  .g-in{padding:22px 14px}
+  .guide li{padding-left:38px}.g-fail,.g-in>.linkb{margin-left:38px}
+  .kinds{grid-template-columns:1fr 1fr}
+  .wires div{grid-template-columns:1fr 34px 1fr;padding:8px 10px}
+  .g-go .btn{width:100%}
+  .dlg .grid2{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="currentColor" stroke-width="2"><path d="M3.5 11H7M3.5 16H7M3.5 21H7M25 11h3.5M25 16h3.5M25 21h3.5"/><rect x="7" y="7" width="18" height="18" rx="3.5" stroke-width="2.2"/></g><path stroke="var(--logo)" stroke-width="2.2" d="M10.5 18h2.5l2-6.5 3 9.5 2-5.5h1.5"/></svg>
+    <b>Pinscope Bridge</b><span class="name" id="devname"></span>
+  </div>
+  <div class="say" id="say" role="status"><i></i><span>Connecting to the bridge…</span></div>
+  <span class="pill" id="p-view" title="Pages open on this bridge" hidden></span>
+  <button class="iconbtn" id="b-theme" title="Light or dark" aria-label="Light or dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+  <button class="iconbtn" id="b-set" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<div class="lockbar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+  <span>Watching only. Enter the PIN to control the device.</span>
+  <input class="in mono" id="pin-in" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off">
+  <button class="btn small" id="pin-go">Unlock</button>
+</div>
+
+<main>
+  <section class="term-wrap">
+    <div class="tbar">
+      <span class="ctl row"><button class="tb" id="a-reset" title="Restart the device with its RST pin (Ctrl+Shift+R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+      <button class="tb pwr" id="pw" role="switch" aria-checked="true" title="Switch the device's power, if it is wired through the PWR pin"><span id="pw-t">Power on</span><i class="sw"></i></button></span>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search" aria-label="Search the output" spellcheck="false"><span class="cnt" id="qcnt"></span></div>
+      <button class="tb" id="t-filter" title="Show only the lines that match" hidden>Only matches</button>
+      <span class="sp"></span>
+      <button class="tb" id="b-more" aria-expanded="false" aria-controls="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>More</button>
+    </div>
+    <div class="term showts" id="term" tabindex="0">
+      <div id="lines"></div><div class="ln" id="live"><span class="ts"></span><span class="c" id="livec"></span></div>
+      <div class="hex" id="hexv" hidden></div>
+      <div class="empty" id="empty"><div><b>Nothing here yet</b>What the device prints appears here.</div></div>
+    </div>
+    <div class="guide" id="guide">
+      <div class="g-in" id="g-in">
+        <h1>Connect your device</h1>
+        <ol>
+          <li><b>What are you connecting?</b>
+            <div class="kinds" id="g-kind"></div></li>
+          <li><b>Connect the wires</b> <span class="muted">with both boards unplugged</span>
+            <div class="wires" id="g-wires"></div>
+            <p class="g-note" id="g-note"></p>
+            <button class="linkb" id="g-opt" aria-expanded="false">Add two more wires for remote reset and flashing</button></li>
+          <li><b>Set the switch on the bridge</b> <span id="g-volt"></span></li>
+          <li><b>Power both on and check</b>
+            <div class="g-go ctl"><button class="btn primary big" id="g-check">Check connection</button>
+            <div class="g-res"><div class="bar det-bar"><i></i></div><div class="detect det-s" role="status"></div></div></div></li>
+        </ol>
+        <div id="g-fail" class="g-fail" hidden></div>
+        <button class="linkb" id="g-skip">Skip and open the console</button>
+      </div>
+    </div>
+    <button class="tb jump" id="jump">↓ New output</button>
+    <div class="cmds ctl" id="cmds" hidden><div class="macros" id="macros"></div></div>
+    <div class="inbar ctl">
+      <div class="prompt"><span>›</span><input id="cmd" placeholder="Send a command" aria-label="Send a command" spellcheck="false" autocomplete="off" autocapitalize="off"></div>
+      <button class="send" id="sendb">Send</button>
+    </div>
+    <div class="foot"><span id="p-baud"></span><span><b id="f-lines">0</b> lines</span><span id="f-sel"></span><span class="sp"></span><button class="linkb" id="t-pause" title="Stop scrolling; data keeps arriving">Pause</button><button class="linkb" id="t-clear" title="Clear the screen (Ctrl+L)">Clear</button><button class="linkb" id="t-dl" title="Download everything as a .log file">Save log</button></div>
+  </section>
+
+  <aside id="more" hidden>
+    <div class="m-head"><h2>More</h2><button class="iconbtn" id="m-close" aria-label="Close">✕</button></div>
+    <details class="card ctl" open><summary>Device</summary>
+      <div class="acts3" id="acts3">
+        <button class="btn w-pwr" id="a-cycle">Turn off and on</button><span class="w-pwr">Cuts its power for a second, through your relay.</span>
+        <button class="btn w-boot" id="a-boot">Flashing mode</button><span class="w-boot">Restarts it ready for new firmware, as if you held its BOOT button.</span>
+        <button class="btn w-rst" id="a-hold">Hold in reset</button><span class="w-rst">Keeps it stopped until you release it.</span>
+      </div>
+      <button class="linkb" id="b-guide">How to connect a device</button>
+    </details>
+
+    <details class="card ctl" open><summary>Speed and format</summary>
+      <p class="muted">Unreadable characters? The speed is wrong. Let the bridge find it.</p>
+      <button class="btn accent wide" id="detect">Find the speed</button>
+      <div class="bar det-bar"><i></i></div><div class="detect det-s"></div>
+      <div class="grid2">
+        <div class="field"><label for="baud">Speed (baud)</label><select class="in mono" id="baud"></select></div>
+        <div class="field"><label for="fmt">Format</label><select class="in mono" id="fmt"><option value="8,0,1">8N1 (usual)</option><option value="8,1,1">8E1</option><option value="8,2,1">8O1</option><option value="7,1,1">7E1</option><option value="7,2,1">7O1</option><option value="8,0,2">8N2</option></select></div>
+      </div>
+      <div class="field"><label for="le">End of each command</label><select class="in" id="le"><option value="3">CR + LF (usual)</option><option value="1">LF (\n)</option><option value="2">CR (\r)</option><option value="0">Nothing</option></select></div>
+      <label class="check w-rst"><input type="checkbox" id="det-rst" checked><span>Reset the device while finding the speed, if it is quiet</span></label>
+    </details>
+
+    <details class="card"><summary>View</summary>
+      <label class="check"><input type="checkbox" id="t-ts" checked><span>Show the time of each line</span></label>
+      <label class="check"><input type="checkbox" id="t-hex"><span>Show bytes as hex</span></label>
+      <label class="check ctl"><input type="checkbox" id="t-raw"><span>Send every key as I type, for Linux consoles and menus. Esc stops it.</span></label>
+      <button class="btn small ctl" id="ctrlc">Send Ctrl+C</button>
+    </details>
+
+    <details class="card ctl"><summary>Saved commands</summary>
+      <p class="muted" id="m-empty">One-click buttons above the send box, for commands you use often.</p>
+      <div class="row"><button class="btn small" id="m-add">Add a command</button><button class="btn small" id="m-edit" hidden>Remove some</button></div>
+    </details>
+
+    <details class="card"><summary>Alerts</summary>
+      <p class="muted">Marks a line that contains one of these and notifies you, even with this tab in the background.</p>
+      <div class="watch" id="watch"></div>
+      <button class="btn small" id="w-add" style="margin-top:8px">Add an alert</button>
+    </details>
+
+    <details class="card ctl"><summary>Extra pins</summary>
+      <p class="muted">IO0 and IO1 on the small header (J3).</p>
+      <div class="gpio" id="gpio"></div>
+    </details>
+
+    <details class="card" id="c-link"><summary>Bridge connection</summary>
+      <canvas class="spark" id="spark"></canvas>
+      <dl class="kv">
+        <dt>Pinscope</dt><dd id="k-ps">—</dd>
+        <dt>Wi-Fi</dt><dd id="k-wifi">—</dd>
+        <dt>Address</dt><dd id="k-ip">—</dd>
+        <dt>Last data</dt><dd id="k-silent">—</dd>
+        <dt>Received</dt><dd id="f-rx">0 B</dd>
+        <dt>Sent</dt><dd id="f-tx">0 B</dd>
+        <dt>Firmware</dt><dd id="k-fw">—</dd>
+      </dl>
+      <div id="k-nokey" hidden class="muted" style="margin-top:10px">To open it from anywhere, add your Pinscope project key in <a href="#" onclick="$('b-set').click();return false">Settings</a>.</div>
+    </details>
+
+    <details class="card"><summary>Activity</summary>
+      <ul class="events" id="events"></ul>
+    </details>
+    <button class="linkb" id="b-help">Keyboard shortcuts</button>
+  </aside>
+</main>
+
+<!-- settings -->
+<div class="scrim" id="d-set"><div class="dlg">
+  <header><h2>Settings</h2><span style="flex:1"></span><button class="iconbtn" data-close>✕</button></header>
+  <div class="body">
+    <div class="seg tabs" id="s-tabs" role="tablist"><button data-tab="net" class="on" role="tab">Network</button><button data-tab="dev" role="tab">Device</button><button data-tab="adv" role="tab">Advanced</button></div>
+    <div data-pane="net">
+      <div class="field"><label for="s-name">Bridge name</label><input class="in" id="s-name" maxlength="32"><span class="hint" id="s-namehint"></span></div>
+      <div class="field"><label for="s-ssid">Wi-Fi network</label>
+        <div class="row"><input class="in" id="s-ssid" maxlength="32" placeholder="Network name"><button class="btn" id="s-scan">Find</button></div>
+      </div>
+      <div class="nets" id="s-nets" hidden></div>
+      <div class="field"><label for="s-pass">Wi-Fi password</label><input class="in" id="s-pass" type="password" maxlength="64" placeholder="Unchanged if empty"><span class="hint">2.4 GHz networks only.</span></div>
+      <div class="field"><label for="s-key">Pinscope project key</label><input class="in mono" id="s-key" placeholder="Unchanged if empty" autocomplete="off">
+        <span class="hint">Opens this page from anywhere, behind your login. On <a href="https://pinscope.dev" target="_blank" rel="noopener">pinscope.dev</a>: your project, Connect a device.</span></div>
+    </div>
+    <div data-pane="dev" hidden>
+      <label class="check"><input type="checkbox" id="s-rstw"><span>I can reset it from here: its reset pin is wired to RST</span></label>
+      <label class="check"><input type="checkbox" id="s-pwrw"><span>I can switch its power: a relay or MOSFET board is wired to PWR<br><small class="muted">PWR is only a signal. It does not power the device by itself.</small></span></label>
+      <div class="field" id="f-pboot"><label for="s-pboot">When the bridge starts, the device's power is</label><select class="in" id="s-pboot"><option value="1">On</option><option value="0">Off</option><option value="2">As it was before</option></select></div>
+      <label class="check"><input type="checkbox" id="s-fwd"><span>Keep the output in the Pinscope dashboard, with history and search</span></label>
+      <label class="check"><input type="checkbox" id="s-usb"><span>Pass the output to USB too, so the bridge also works as a USB serial adapter</span></label>
+      <div class="field" style="margin-top:16px"><label for="s-pin">PIN for control</label>
+        <div class="row"><input class="in mono" id="s-pin" type="password" maxlength="16" placeholder="None" autocomplete="new-password"><button class="btn" id="s-pinset">Set PIN</button><button class="btn danger" id="s-pinclr">Remove</button></div>
+        <span class="hint">With a PIN, others can watch but not send, reset or switch power.</span></div>
+    </div>
+    <div data-pane="adv" hidden>
+      <div class="field"><label for="s-pal">PWR pin</label><select class="in" id="s-pal"><option value="1">High turns the device on</option><option value="0">Low turns the device on</option></select></div>
+      <div class="grid2">
+        <div class="field"><label for="s-rst">Reset length, ms</label><input class="in mono" id="s-rst" type="number" min="10" max="5000"></div>
+        <div class="field"><label for="s-cyc">Off time when restarting power, ms</label><input class="in mono" id="s-cyc" type="number" min="100" max="60000"></div>
+      </div>
+      <div class="field"><label for="s-br">LED brightness <span class="muted" id="s-brv"></span></label><input type="range" id="s-br" min="0" max="100"></div>
+      <dl class="kv" id="s-info" style="margin-top:16px"></dl>
+      <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn small" id="s-hot">Open setup hotspot (15 min)</button><button class="btn small danger" id="s-restart">Restart bridge</button></div>
+    </div>
+  </div>
+  <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="s-save">Save</button></div>
+</div></div>
+
+<!-- first start -->
+<div class="scrim" id="d-setup"><div class="dlg">
+  <div class="zones" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+  <div class="welcome">
+    <svg width="54" height="54" viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="currentColor" stroke-width="2"><path d="M3.5 11H7M3.5 16H7M3.5 21H7M25 11h3.5M25 16h3.5M25 21h3.5"/><rect x="7" y="7" width="18" height="18" rx="3.5" stroke-width="2.2"/></g><path stroke="var(--logo)" stroke-width="2.2" d="M10.5 18h2.5l2-6.5 3 9.5 2-5.5h1.5"/></svg>
+    <h1 id="w-title">Hello. Let's get your bridge online.</h1>
+    <p id="w-sub">Pick the Wi-Fi network it should join. No Wi-Fi where it is? Skip, and use it over this hotspot.</p>
+    <div class="steps"><i class="on" id="st1"></i><i id="st2"></i><i id="st3"></i></div>
+  </div>
+  <div class="body">
+    <div id="w1">
+      <div class="nets" id="w-nets"><div style="padding:14px;color:var(--ink-3)">Looking for networks…</div></div>
+      <div class="field"><label>Network</label><input class="in" id="w-ssid" maxlength="32"></div>
+      <div class="field"><label>Password</label><input class="in" id="w-pass" type="password" maxlength="64"></div>
+    </div>
+    <div id="w2" hidden>
+      <div class="field"><label>Name</label><input class="in" id="w-name" maxlength="32"><span class="hint">How it shows up in Pinscope and on this page.</span></div>
+      <div class="field"><label>Pinscope project key <span class="muted">(optional)</span></label><input class="in mono" id="w-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="psk_…">
+        <span class="hint">Reach the bridge from anywhere, at its own HTTPS address behind your login. The key starts with <span class="mono">psk_</span>: on <b>pinscope.dev</b>, open your project, <b>Connect a device</b>. Leave it empty to use the bridge on your local network only.</span></div>
+    </div>
+    <div id="w3" hidden style="text-align:center;padding:10px 0 4px"></div>
+  </div>
+  <div class="acts" id="w-acts"><button class="btn" id="w-skip" title="No Wi-Fi network: keep the phone on this hotspot and use the bridge right here, for example in the field. You can set up Wi-Fi later in Settings.">Skip, no Wi-Fi</button><button class="btn" id="w-back" hidden>Back</button><button class="btn accent" id="w-next">Next</button></div>
+</div></div>
+
+<!-- a small question, instead of the browser's prompt -->
+<div class="scrim" id="d-ask"><form class="dlg" style="width:min(420px,100%)">
+  <header><h2 id="ask-t"></h2></header><div class="body" id="ask-b"></div>
+  <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="ask-go">Add</button></div>
+</form></div>
+
+<!-- help -->
+<div class="scrim" id="d-help"><div class="dlg">
+  <header><h2>Shortcuts</h2><span style="flex:1"></span><button class="iconbtn" data-close>✕</button></header>
+  <div class="body"><table class="help">
+    <tr><td><span class="kbd">/</span> or <span class="kbd">Ctrl K</span></td><td>Search the output</td></tr>
+    <tr><td><span class="kbd">↑</span> <span class="kbd">↓</span></td><td>Earlier commands, in the send box</td></tr>
+    <tr><td><span class="kbd">Ctrl L</span></td><td>Clear the screen</td></tr>
+    <tr><td><span class="kbd">Ctrl Shift R</span></td><td>Reset the device</td></tr>
+    <tr><td><span class="kbd">Ctrl Shift K</span></td><td>Send every key as you type</td></tr>
+    <tr><td><span class="kbd">Esc</span></td><td>Stop sending keys, close a window</td></tr>
+  </table>
+  <p class="muted" style="font-size:12.5px">The bridge keeps the last 24 KB of output, so the history is here when you open the page. Over Pinscope the dashboard keeps it longer.</p></div>
+</div></div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LS={get:(k,d)=>{try{const v=localStorage.getItem('bridge.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('bridge.'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const BAUDS=[300,1200,2400,4800,9600,19200,38400,57600,74880,115200,230400,250000,460800,500000,921600,1000000,1500000,2000000,3000000];
+const LE=['','\n','\r','\r\n'];
+const fmtB=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
+const pad=(n,w=2)=>String(n).padStart(w,'0');
+const narrow=matchMedia('(max-width:640px)');
+const clock=t=>{const d=new Date(t);const s=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());return narrow.matches?s:s+'.'+pad(d.getMilliseconds(),3)};
+const ago=ms=>ms<0?'never':ms<1500?'now':ms<60000?Math.round(ms/1000)+' s':ms<3600000?Math.round(ms/60000)+' min':Math.round(ms/3600000)+' h';
+
+let dev=null, authed=true, pin=LS.get('pin',''), ws=null, wsOk=false, offset=null;
+let paused=false, follow=true, hexMode=false, rawMode=false, filterOn=false, query='';
+const MAX_LINES=20000, MAX_DOM=2500;
+let lines=[];          // {t, html, text, cls}
+let live={t:0,spans:[],text:''}; // current partial line
+let st={fg:-1,bg:-1,b:0,u:0,d:0}, ansiBuf='', escState=0, cr=false;
+let rawChunks=[], rawSize=0;   // for hex view
+const dec=new TextDecoder('utf-8',{fatal:false});
+let pendingDom=[], frame=0;
+let rates=new Array(60).fill(0);
+let watches=LS.get('watch',[{p:'Guru Meditation',n:0},{p:'panic',n:0},{p:'assert',n:0}]);
+let macros=[], editing=false;
+let hist=LS.get('hist',[]), hi=-1;
+
+/* ---------- theme ---------- */
+function applyTheme(t){document.documentElement.dataset.theme=t}
+applyTheme(LS.get('theme','light'));
+$('b-theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(t);LS.set('theme',t);drawSpark()};
+
+/* ---------- toasts ---------- */
+function toast(msg,bad){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.textContent=msg;$('toasts').appendChild(d);setTimeout(()=>d.remove(),bad?5000:2600)}
+
+/* ---------- API ---------- */
+async function api(path,body,raw){
+  const o={headers:{}};
+  if(pin)o.headers['X-Bridge-Pin']=pin;
+  if(body!==undefined){o.method='POST';o.body=raw?body:JSON.stringify(body);o.headers['Content-Type']=raw?'application/octet-stream':'application/json'}
+  const r=await fetch(path,o);
+  if(r.status===403){const j=await r.json().catch(()=>({}));setAuthed(false);toast(j.error==='locked'?'Too many wrong PINs. Try again in 30 s.':'PIN needed for that.',true);throw new Error('pin')}
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function act(what,extra){try{await api('/api/action',Object.assign({do:what},extra||{}))}catch(e){if(e.message!=='pin')toast('The bridge did not answer.',true)}}
+
+/* ---------- state ---------- */
+async function loadState(){
+  try{dev=await api('/api/state')}catch(e){return}
+  setAuthed(dev.authed);
+  render();
+  renderEvents(dev.events);
+  if(dev.device.setup && !LS.get('skipSetup',false))openSetup();
+}
+function setAuthed(a){authed=a||!(dev&&dev.settings.has_pin);document.body.classList.toggle('ro',!authed);if(rawMode&&!authed)setRaw(false)}
+function render(){
+  if(!dev)return;const s=dev.settings, x=dev.status;
+  $('devname').textContent=s.name;document.title=s.name+' · Pinscope Bridge';
+  $('baud').value=String(s.baud);if($('baud').value!==String(s.baud)){addBaud(s.baud);$('baud').value=String(s.baud)}
+  $('fmt').value=[s.data_bits,s.parity,s.stop_bits].join(',');
+  if(!LS.get('le')) $('le').value=String(s.line_end);
+  renderGpio();renderGuide();renderWired();renderStatus(x);
+  $('k-fw').textContent=dev.device.firmware+' · board '+dev.device.board;
+}
+function renderStatus(x){
+  if(!x||!dev)return; dev.status=x;
+  if(x.now!==undefined)offset=Date.now()-x.now;
+  $('pw').setAttribute('aria-checked',String(!!x.power));$('pw-t').textContent=x.power?'Power on':'Power off';
+  $('a-hold').classList.toggle('on',x.holding);$('a-hold').textContent=x.holding?'Release reset':'Hold in reset';
+  $('p-baud').textContent=x.baud+' baud';
+  say();
+  const v=$('p-view');v.hidden=x.viewers<2;v.textContent=x.viewers+' watching';
+  $('f-rx').textContent=fmtB(x.rx);$('f-tx').textContent=fmtB(x.tx);
+  $('k-silent').textContent=x.silent<0?'no data yet':ago(x.silent)+(x.silent>=1500?' ago':'');
+  const ps={online:'online',connecting:'connecting…',rejected:'key refused',stopped:'stopped',off:'not set up'}[x.pinscope]||x.pinscope;
+  $('k-ps').innerHTML=x.url&&x.pinscope==='online'?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(ps)+' ↗</a>':esc(ps);
+  $('k-wifi').textContent=x.wifi?(x.rssi+' dBm · '+(x.rssi>-60?'strong':x.rssi>-72?'good':'weak')):(x.hotspot?'hotspot only':'not connected');
+  $('k-ip').textContent=x.ip?x.ip+' · '+x.host+'.local':(x.hotspot?'192.168.4.1':'—');
+  if(x.gpio)x.gpio.forEach((l,i)=>{const e=$('gl'+i);if(e)e.classList.toggle('on',!!l)});
+  
+  $('k-nokey').hidden=!(x.wifi&&!dev.settings.has_key);
+}
+
+/* One sentence on top says how things are; without a device, the guide takes the console's place. */
+let heard=false, skipGuide=false, guideOpen=false, checking=false, detT=0, detReset=true;
+function say(){
+  const x=dev&&dev.status;let c='',t='Connecting to the bridge…';
+  const got=heard||!!(x&&x.rx>=32); // a few stray bytes are noise on a loose wire
+  if(!wsOk||!x){c='bad wait'}
+  else if(x.holding){c='warn';t='Device held in reset'}
+  else if(!x.power&&pwrOn()){c='bad';t='Device power is off'}
+  else if(checking||x.detecting){c='warn wait';t='Checking the connection…'}
+  else if(!got){c='wait';t='Waiting for a device'}
+  else if(x.silent>=0&&x.silent<10000){c='ok';t='Device is talking'}
+  else{c='ok';t=x.silent<0?'Ready':'Device quiet for '+ago(x.silent)}
+  const e=$('say');e.className='say '+c;if(e.lastChild.textContent!==t)e.lastChild.textContent=t;
+  document.body.classList.toggle('nodev',!!x&&(guideOpen||(!got&&!skipGuide&&(x.power||!pwrOn())&&!x.holding)));
+}
+/* What can be on the other end. The choice is kept on the bridge, so everyone who opens the page sees the buttons that do something. */
+const V3='to <b>3V3</b>.';
+const KINDS={
+  1:{n:'Linux console',s:'Raspberry Pi, router, gateway',to:'Raspberry Pi',rx:'pin 10 (GPIO15)',tx:'pin 8 (GPIO14)',g:'pin 6 (GND)',v:V3,
+    note:'On a Raspberry Pi turn the serial console on first: raspi-config, Interface Options, Serial Port. Other boards and routers have the same three pins, often marked on the board.',
+    tip:['The serial console is turned on, and Linux has started.','A console can be silent: restart the device while this checks.']},
+  2:{n:'STM32, nRF, Pico',s:'and other 3.3 V boards',to:'Your board',rx:'UART RX',tx:'UART TX',rst:['NRST, RESET or RUN'],v:V3,
+    note:'Use the UART your program prints to. On a Pico that is usually GP1 (RX) and GP0 (TX).',tip:['The program prints to these UART pins, not only to its USB port.']},
+  3:{n:'Arduino, 5 V',s:'Uno, Mega, Nano',to:'Arduino',rx:'D0 (RX)',tx:'D1 (TX)',rst:['RESET'],v:'to <b>5V</b>.',
+    note:'Unplug the Arduino\'s own USB cable while the bridge talks to it, they share D0. Power it through its power jack or VIN.',tip:['The Arduino\'s USB cable is unplugged and it has power another way.','The program calls Serial.begin and prints something.']},
+  4:{n:'ESP32, ESP8266',s:'reset and flashing too',to:'ESP32',rx:'RX0',tx:'TX0',rst:['EN','GPIO0, or GPIO9'],v:V3,
+    note:'RX0 and TX0 are GPIO3 and 1 on the ESP32 and ESP8266, 44 and 43 on the S3, 20 and 21 on the C3, 17 and 16 on the C6. The boot pin is GPIO9 on the C3, C6 and H2, GPIO0 on the others.',
+    tip:['Many S3, C3 and C6 boards print only to their own USB port. The program has to print to UART0 (in Arduino: USB CDC On Boot, Disabled).']},
+  5:{n:'RS-232, RS-485',s:'machines, meters, controllers',to:'Converter',warn:1,rx:'TTL input',tx:'TTL output',vcc:'VCC',v:V3,
+    note:'<b>Never wire the machine straight to the bridge:</b> RS-232 swings to ±12 V and breaks it. Put a 3.3 V converter between them: a MAX3232 board for RS-232, or an RS-485 one that switches direction by itself. Makers mark TX and RX differently, so if nothing arrives, swap those two.',
+    tip:['TX and RX between the bridge and the converter: try them swapped.','Many machines speak only when asked. Open the console and send the command from the manual.']},
+  6:{n:'Something else',s:'anything with TX and RX',to:'Your device',rx:'RX',tx:'TX',rst:['Reset pin'],v:'to <b>3V3</b> or <b>5V</b>, the voltage of your device\'s pins. Not sure? Measure its TX pin first.',
+    note:'Only for 3.3 V and 5 V serial pins. A port with a round or 9-pin plug is RS-232 or RS-485: choose that one instead.',tip:['The device prints something after it starts.']}};
+const kind=()=>KINDS[dev&&dev.settings.kind]||null, rstOn=()=>!dev||dev.settings.rst_wired!==false, pwrOn=()=>!!(dev&&dev.settings.pwr_wired);
+async function setDev(o){Object.assign(dev.settings,o);renderGuide();renderWired();try{await api('/api/settings',o)}catch(e){loadState()}}
+function renderGuide(){
+  const k=kind();$('g-in').classList.toggle('start',!k);
+  $('g-kind').innerHTML=Object.keys(KINDS).map(i=>'<button data-k="'+i+'" class="'+(KINDS[i]===k?'on':'')+'">'+KINDS[i].n+'<small>'+KINDS[i].s+'</small></button>').join('');
+  if(!k)return;
+  const rows=[['GND','1',k.g||'GND','var(--ink)']];if(k.vcc)rows.push(['3V3','8',k.vcc,'var(--bad)']);
+  rows.push(['TX','4',k.rx,'var(--accent)'],['RX','5',k.tx,'var(--good)']);
+  if(k.rst&&rstOn()){rows.push(['RST','6',k.rst[0],'var(--warn)']);if(k.rst[1])rows.push(['BOOT','7',k.rst[1],'var(--ink-3)'])}
+  $('g-wires').innerHTML='<div class="h"><span>Bridge</span><span></span><span>'+k.to+'</span></div>'+rows.map(r=>'<div><span>'+r[0]+' <small>pin '+r[1]+'</small></span><i style="--w:'+r[3]+'"></i><span>'+r[2]+'</span></div>').join('');
+  $('g-note').innerHTML=k.note;$('g-note').classList.toggle('warn',!!k.warn);$('g-volt').innerHTML=k.v;
+  $('g-opt').hidden=!k.rst;const two=k.rst&&k.rst[1];
+  $('g-opt').textContent=rstOn()?(two?'Leave out reset and boot':'Leave out reset'):(two?'Add reset and boot, for remote reset and flashing':'Add reset, to restart it from here');
+}
+/* Only buttons that are wired to something. */
+function renderWired(){
+  const r=rstOn(),p=pwrOn();
+  $('a-reset').hidden=!r;$('pw').hidden=!p;
+  document.querySelectorAll('.w-rst').forEach(e=>e.hidden=!r);document.querySelectorAll('.w-pwr').forEach(e=>e.hidden=!p);
+  document.querySelectorAll('.w-boot').forEach(e=>e.hidden=!(r&&dev&&dev.settings.kind===4));
+  $('acts3').hidden=!r&&!p;
+}
+$('g-kind').onclick=e=>{const b=e.target.closest('button');if(!b||!dev)return;const i=+b.dataset.k;$('g-fail').hidden=true;setDev({kind:i,rst_wired:!!KINDS[i].rst&&(dev.settings.kind===i?rstOn():i===4)})};
+$('g-opt').onclick=()=>setDev({rst_wired:!rstOn()});
+$('g-skip').onclick=()=>{skipGuide=true;guideOpen=false;say();$('cmd').focus()};
+$('b-guide').onclick=()=>{showMore(false);guideOpen=true;say()};
+/* finding the speed: the same progress in the guide and under More */
+function detUI(pct,html){document.querySelectorAll('.det-bar').forEach(b=>{b.style.display=pct==null?'none':'block';if(pct!=null)b.firstChild.style.width=pct+'%'});document.querySelectorAll('.det-s').forEach(d=>d.innerHTML=html)}
+function startDetect(){checking=true;$('g-fail').hidden=true;$('g-check').disabled=$('detect').disabled=true;detUI(3,'Listening…');say();
+  clearTimeout(detT);detT=setTimeout(()=>detDone(null),60000);detReset=rstOn()&&$('det-rst').checked;act('detect',{reset:detReset})}
+function detDone(m){
+  clearTimeout(detT);checking=false;$('g-check').disabled=$('detect').disabled=false;
+  if(m&&m.found){heard=true;guideOpen=false;detUI(null,'Found it: <b class="mono">'+m.baud+'</b> baud.');toast('Connected at '+m.baud+' baud.')}
+  else{detUI(null,'Nothing readable came in.');document.querySelector('#guide .det-s').textContent='';
+    $('g-fail').innerHTML='<b>Nothing readable from the device. Check these, in order:</b><ul><li>TX goes to RX and RX to TX. Two crossed wires are the usual reason.</li><li>GND is connected, and the device has power.</li><li>The switch on the bridge matches the device: 3V3 or 5V.</li>'+((kind()||KINDS[6]).tip.map(t=>'<li>'+t+'</li>').join(''))+'</ul>';
+    $('g-fail').hidden=false;$('g-fail').scrollIntoView({block:'nearest'})}
+  say();
+}
+$('g-check').onclick=startDetect;
+
+/* More: a side panel on a computer, a sheet over the page on a phone */
+const wide=matchMedia('(min-width:981px)');
+function showMore(on){$('more').hidden=!on;document.body.classList.toggle('more',on);$('b-more').classList.toggle('on',on);$('b-more').setAttribute('aria-expanded',String(on));if(wide.matches)LS.set('more',on);if(on)drawSpark()}
+$('b-more').onclick=()=>showMore($('more').hidden);$('m-close').onclick=()=>showMore(false);
+$('c-link').addEventListener('toggle',()=>drawSpark());
+if(wide.matches&&LS.get('more',false))showMore(true);
+
+/* a small form instead of the browser's prompt: resolves to the values, or null */
+function ask(title,fields,btn,text){return new Promise(res=>{
+  $('ask-t').textContent=title;$('ask-go').textContent=btn||'Add';
+  $('ask-b').innerHTML=(text?'<p style="margin:0">'+esc(text)+'</p>':'')+fields.map((f,i)=>'<div class="field"><label for="ask'+i+'">'+f.label+'</label><input class="in'+(f.mono?' mono':'')+'" id="ask'+i+'" autocomplete="off" autocapitalize="off" spellcheck="false">'+(f.hint?'<span class="hint">'+f.hint+'</span>':'')+'</div>').join('');
+  const d=$('d-ask'),fm=d.querySelector('form');let out=null;
+  fm.onsubmit=e=>{e.preventDefault();out=fields.map((f,i)=>$('ask'+i).value);closeD('d-ask')};
+  const mo=new MutationObserver(()=>{if(!d.classList.contains('show')){mo.disconnect();res(out)}});
+  openD('d-ask');mo.observe(d,{attributes:true,attributeFilter:['class']});(fields.length?$('ask0'):$('ask-go')).focus()})}
+const sure=(title,text,btn)=>ask(title,[],btn,text);
+
+/* ---------- serial controls ---------- */
+function addBaud(b){const o=document.createElement('option');o.value=String(b);o.textContent=b;$('baud').appendChild(o)}
+BAUDS.forEach(addBaud);
+(()=>{const o=document.createElement('option');o.value='custom';o.textContent='Other…';$('baud').appendChild(o)})();
+$('baud').onchange=async e=>{let v=e.target.value;if(v==='custom'){const r=await ask('Speed',[{label:'Baud rate',mono:true}],'Set');v=r&&r[0];if(!v){render();return}}
+  v=parseInt(v,10);if(!(v>=300&&v<=5000000)){toast('300 to 5000000 baud.',true);render();return}
+  try{await api('/api/settings',{baud:v});sysLine('baud '+v)}catch(e){render()}};
+$('fmt').onchange=async e=>{const [d,p,s]=e.target.value.split(',').map(Number);try{await api('/api/settings',{data_bits:d,parity:p,stop_bits:s})}catch(e){render()}};
+$('le').value=String(LS.get('le',3));$('le').onchange=e=>LS.set('le',e.target.value);
+$('detect').onclick=startDetect;
+
+/* ---------- device controls ---------- */
+$('pw').onclick=()=>{act(dev&&dev.status.power?'power_off':'power_on')};
+$('a-reset').onclick=()=>act('reset');
+$('a-boot').onclick=()=>act('boot');
+$('a-cycle').onclick=()=>act('power_cycle');
+$('a-hold').onclick=()=>act(dev&&dev.status.holding?'release':'hold');
+
+/* ---------- GPIO ---------- */
+function renderGpio(){
+  const s=dev.settings,g=$('gpio');g.innerHTML='';
+  ['IO0','IO1'].forEach((n,i)=>{
+    const out=s.gpio_mode[i]===1;
+    g.insertAdjacentHTML('beforeend','<span class="mono">'+n+'</span><span class="seg"><button data-i="'+i+'" data-m="0" class="'+(out?'':'on')+'">Input</button><button data-i="'+i+'" data-m="1" class="'+(out?'on':'')+'">Output</button></span>'+
+      (out?'<button class="btn small" data-t="'+i+'"><span class="led'+(s.gpio_out[i]?' on':'')+'" id="gl'+i+'"></span>'+(s.gpio_out[i]?'High':'Low')+'</button>':'<span class="row" style="font-size:12.5px"><span class="led" id="gl'+i+'"></span>in</span>'));
+  });
+}
+$('gpio').onclick=async e=>{const b=e.target.closest('button');if(!b||!dev)return;const s=dev.settings;
+  const mode=s.gpio_mode.slice(),out=s.gpio_out.slice();
+  if(b.dataset.m!==undefined)mode[+b.dataset.i]=+b.dataset.m;else if(b.dataset.t!==undefined)out[+b.dataset.t]^=1;else return;
+  try{await api('/api/settings',{gpio_mode:mode,gpio_out:out})}catch(e){}};
+
+/* ---------- terminal: decoding ---------- */
+function onRecords(buf){
+  const v=new DataView(buf);let p=0;
+  while(p+6<=buf.byteLength){
+    const ms=v.getUint32(p,true),l=v.getUint16(p+4,true),len=l&0x7fff,sent=!!(l&0x8000);
+    const bytes=new Uint8Array(buf,p+6,Math.min(len,buf.byteLength-p-6));p+=6+len;
+    const t=offset!=null?offset+ms:Date.now();
+    if(sent)txLine(bytes,t);else rx(bytes,t);
+  }
+  $('empty').style.display=lines.length||live.text?'none':'';
+}
+let heardN=0;
+function rx(bytes,t){
+  rawChunks.push({t,b:bytes.slice(),tx:false});rawSize+=bytes.length;trimRaw();
+  const s=dec.decode(bytes,{stream:true});
+  if(!heard&&(heardN+=(s.match(/[ -~]/g)||[]).length)>=6){heard=true;say()}
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(escState===1){if(c==='['){escState=2;ansiBuf=''}else escState=0;continue}
+    if(escState===2){if(c>='@'&&c<='~'){escState=0;if(c==='m')sgr(ansiBuf);else if(c==='K'||c==='J'){/* erase: ignore */}}else ansiBuf+=c;continue}
+    if(c==='\x1b'){escState=1;continue}
+    if(c==='\n'){cr=false;commit(t);continue}
+    if(c==='\r'){cr=true;continue}
+    if(cr){cr=false;live.spans=[];live.text=''}
+    if(c==='\b'){live.text=live.text.slice(0,-1);const last=live.spans[live.spans.length-1];if(last){last[0]=last[0].slice(0,-1);if(!last[0])live.spans.pop()}continue}
+    if(c<' '&&c!=='\t')continue;
+    if(!live.text)live.t=t;
+    push(c);
+  }
+  if(live.text.length>4000)commit(t);
+  scheduleLive();
+  checkWatchLive();
+}
+function styleKey(){let k='';if(st.fg>=0)k+=' f'+st.fg;if(st.bg>=0)k+=' g'+st.bg;if(st.b)k+=' b';if(st.u)k+=' u';if(st.d)k+=' dim';return k.trim()}
+function push(c){const k=styleKey(),last=live.spans[live.spans.length-1];if(last&&last[1]===k)last[0]+=c;else live.spans.push([c,k]);live.text+=c}
+function sgr(a){const p=a===''?[0]:a.split(';').map(x=>parseInt(x||'0',10));
+  for(let i=0;i<p.length;i++){const n=p[i];
+    if(n===0)st={fg:-1,bg:-1,b:0,u:0,d:0};else if(n===1)st.b=1;else if(n===2)st.d=1;else if(n===4)st.u=1;else if(n===22){st.b=0;st.d=0}else if(n===24)st.u=0;
+    else if(n>=30&&n<=37)st.fg=n-30;else if(n===39)st.fg=-1;else if(n>=40&&n<=47)st.bg=n-40;else if(n===49)st.bg=-1;
+    else if(n>=90&&n<=97)st.fg=n-90+8;else if(n>=100&&n<=107)st.bg=n-100;
+    else if((n===38||n===48)&&p[i+1]===5){const c=p[i+2];const m=c<16?c:c>=232?(c<244?0:7):[1,3,2,6,4,5,7][c%7];if(n===38)st.fg=m;else st.bg=m%8;i+=2}
+    else if((n===38||n===48)&&p[i+1]===2)i+=4;
+  }}
+const ERR=/\b(error|err|fail(ed|ure)?|panic|fatal|abort(ed)?|assert(ion)?|exception|guru meditation|backtrace|hardfault|stack overflow|watchdog)\b/i;
+const WARN=/\b(warn(ing)?|deprecated|retry(ing)?|timeout)\b/i;
+function classify(text){return ERR.test(text)?'err':WARN.test(text)?'warn':''}
+function spansHtml(spans){return spans.map(([s,k])=>k?'<span class="'+k+'">'+esc(s)+'</span>':esc(s)).join('')}
+function commit(t){
+  const ln={t:live.t||t,html:spansHtml(live.spans),text:live.text,cls:classify(live.text)};
+  live={t:0,spans:[],text:''};
+  addLine(ln);
+}
+function txLine(bytes,t){
+  rawChunks.push({t,b:bytes.slice(),tx:true});rawSize+=bytes.length;trimRaw();
+  let s=new TextDecoder().decode(bytes).replace(/\r\n|\r|\n/g,'⏎');
+  s=s.replace(/[\x00-\x1f\x7f]/g,c=>'^'+String.fromCharCode((c.charCodeAt(0)+64)&127));
+  if(rawMode&&s.length<=2)return; // keystrokes echo back from the target anyway
+  addLine({t,html:'<span class="tx-mark">→ </span>'+esc(s),text:s,cls:'tx'});
+}
+function sysLine(s){addLine({t:Date.now(),html:'── '+esc(s)+' ──',text:s,cls:'sys'})}
+function addLine(ln){
+  lines.push(ln);if(lines.length>MAX_LINES)lines.splice(0,lines.length-MAX_LINES);
+  checkWatch(ln);
+  if(!hexMode&&(!filterOn||!query||matches(ln.text)))pendingDom.push(ln);
+  scheduleLive();
+  $('f-lines').textContent=lines.length;
+  $('empty').style.display='none';
+}
+function trimRaw(){while(rawSize>65536&&rawChunks.length>1){rawSize-=rawChunks.shift().b.length}}
+
+/* ---------- terminal: drawing ---------- */
+let qre=null,qtest=null;
+function matches(text){return qtest?qtest.test(text):true}
+function hl(html){if(!qre)return html;return html.replace(/(^|>)([^<]+)(?=<|$)/g,(m,a,txt)=>a+txt.replace(qre,x=>'<mark>'+x+'</mark>'))}
+function lineEl(ln){const d=document.createElement('div');d.className='ln'+(ln.cls?' '+ln.cls:'')+(qre&&!filterOn&&matches(ln.text)?' hit':'');
+  d.innerHTML='<span class="ts">'+clock(ln.t)+'</span><span class="c">'+hl(ln.html)+'</span>';return d}
+function scheduleLive(){if(!frame)frame=requestAnimationFrame(flush)}
+function flush(){
+  frame=0;
+  if(hexMode){drawHex();return}
+  const box=$('lines');
+  if(pendingDom.length){
+    const f=document.createDocumentFragment();
+    const start=Math.max(0,pendingDom.length-MAX_DOM);
+    for(let i=start;i<pendingDom.length;i++)f.appendChild(lineEl(pendingDom[i]));
+    box.appendChild(f);pendingDom=[];
+    while(box.childElementCount>MAX_DOM)box.firstElementChild.remove();
+  }
+  $('livec').innerHTML=hl(spansHtml(live.spans))+(rawMode?'<span class="cursor"></span>':'');
+  $('live').firstChild.textContent=live.text?clock(live.t):'';
+  if(follow&&!paused)$('term').scrollTop=$('term').scrollHeight;
+  else if(!follow)$('jump').classList.add('show');
+}
+function redraw(){
+  $('lines').innerHTML='';pendingDom=[];
+  const src=filterOn&&qre?lines.filter(l=>matches(l.text)):lines;
+  pendingDom=src.slice(-MAX_DOM);
+  updateCount();flush();
+}
+function updateCount(){if(!qre){$('qcnt').textContent='';return}let n=0;for(const l of lines)if(matches(l.text))n++;$('qcnt').textContent=n+' line'+(n===1?'':'s')}
+$('term').addEventListener('scroll',()=>{const t=$('term');const atEnd=t.scrollHeight-t.scrollTop-t.clientHeight<40;follow=atEnd;if(atEnd)$('jump').classList.remove('show')});
+$('jump').onclick=()=>{follow=true;paused=false;$('t-pause').classList.remove('on');$('t-pause').textContent='Pause';$('term').scrollTop=$('term').scrollHeight;$('jump').classList.remove('show')};
+
+function drawHex(){
+  const out=[];let addr=0;
+  const all=rawChunks.slice(-400);
+  for(const ch of all){
+    for(let i=0;i<ch.b.length;i+=16){
+      const row=ch.b.subarray(i,i+16);let h='',a='';
+      for(let j=0;j<16;j++){if(j<row.length){h+=row[j].toString(16).padStart(2,'0')+' '}else h+='   ';if(j===7)h+=' '}
+      for(const b of row)a+=b>=32&&b<127?String.fromCharCode(b):'.';
+      out.push('<span class="o">'+(i===0?clock(ch.t):'            ')+'  '+(ch.tx?'<span class="a">TX</span>':'<span class="t">RX</span>')+'</span>  '+h+' <span class="a">'+esc(a)+'</span>');
+      addr+=16;
+    }
+  }
+  $('hexv').innerHTML=out.join('\n');
+  if(follow&&!paused)$('term').scrollTop=$('term').scrollHeight;
+}
+
+/* ---------- toolbar ---------- */
+let qt=0;
+$('q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{query=e.target.value;const src=query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');qre=query?new RegExp(src,'gi'):null;qtest=query?new RegExp(src,'i'):null;$('t-filter').hidden=!query;if(!query){filterOn=false;$('t-filter').classList.remove('on')}redraw()},120)};
+$('t-filter').onclick=e=>{filterOn=!filterOn;e.currentTarget.classList.toggle('on',filterOn);redraw()};
+$('t-ts').onchange=e=>{const on=e.target.checked;$('term').classList.toggle('showts',on);LS.set('ts',on)};
+if(!LS.get('ts',true)){$('term').classList.remove('showts');$('t-ts').checked=false}
+$('t-hex').onchange=e=>{hexMode=e.target.checked;$('hexv').hidden=!hexMode;$('lines').hidden=hexMode;$('live').hidden=hexMode;if(!hexMode)redraw();else drawHex()};
+$('t-pause').onclick=e=>{paused=!paused;e.currentTarget.classList.toggle('on',paused);e.currentTarget.textContent=paused?'Paused':'Pause';if(!paused){follow=true;flush()}};
+$('t-clear').onclick=clearTerm;
+function clearTerm(){lines=[];rawChunks=[];rawSize=0;$('lines').innerHTML='';pendingDom=[];live={t:0,spans:[],text:''};$('f-lines').textContent='0';updateCount();flush()}
+$('t-dl').onclick=()=>{
+  const txt=lines.map(l=>clock(l.t)+'  '+(l.cls==='tx'?'> ':'')+l.text).join('\n')+(live.text?'\n'+clock(live.t)+'  '+live.text:'')+'\n';
+  const d=new Date(),name=(dev?dev.settings.name:'bridge').replace(/[^\w-]+/g,'-')+'-'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())+'.log';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+
+/* ---------- sending ---------- */
+function sendBytes(u8){
+  if(!authed){toast('PIN needed to send.',true);return false}
+  if(ws&&wsOk){ws.send(u8);return true}
+  api('/api/send',u8,true).catch(()=>{});return true;
+}
+const enc=new TextEncoder();
+function sendLine(text,le){
+  le=le==null?+$('le').value:le;
+  let data;
+  const hx=text.match(/^\s*(?:hex:|0x)\s*([0-9a-f\s,]+)$/i);
+  if(hx){const b=hx[1].replace(/[\s,]/g,'');if(b.length%2){toast('Hex needs pairs of digits.',true);return}data=new Uint8Array(b.match(/../g).map(x=>parseInt(x,16)))}
+  else{const t=text.replace(/\\x([0-9a-f]{2})/gi,(m,h)=>String.fromCharCode(parseInt(h,16)))+LE[le];data=enc.encode(t)}
+  sendBytes(data);
+}
+$('sendb').onclick=()=>doSend();
+function doSend(){const v=$('cmd').value;if(!v&&+$('le').value===0)return;sendLine(v);if(v&&hist[hist.length-1]!==v){hist.push(v);if(hist.length>60)hist.shift();LS.set('hist',hist)}hi=-1;$('cmd').value=''}
+$('cmd').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();doSend()}
+  else if(e.key==='ArrowUp'){if(!hist.length)return;e.preventDefault();hi=hi<0?hist.length-1:Math.max(0,hi-1);$('cmd').value=hist[hi]}
+  else if(e.key==='ArrowDown'){if(hi<0)return;e.preventDefault();hi++;if(hi>=hist.length){hi=-1;$('cmd').value=''}else $('cmd').value=hist[hi]}
+  else if(e.key==='c'&&e.ctrlKey&&!$('cmd').selectionEnd){e.preventDefault();sendBytes(new Uint8Array([3]))}
+});
+$('ctrlc').onclick=()=>sendBytes(new Uint8Array([3]));
+
+/* keyboard mode */
+function setRaw(on){rawMode=on&&authed;$('t-raw').checked=rawMode;$('term').classList.toggle('raw',rawMode);if(rawMode){$('term').focus();sysLine('Every key now goes to the device. Esc stops it.')}flush()}
+$('t-raw').onchange=e=>{const on=e.target.checked;if(on&&!wide.matches)showMore(false);setRaw(on)};
+const KEYS={Enter:'\r',Backspace:'\x7f',Tab:'\t',ArrowUp:'\x1b[A',ArrowDown:'\x1b[B',ArrowRight:'\x1b[C',ArrowLeft:'\x1b[D',Home:'\x1b[H',End:'\x1b[F',Delete:'\x1b[3~',PageUp:'\x1b[5~',PageDown:'\x1b[6~'};
+$('term').addEventListener('keydown',e=>{
+  if(!rawMode)return;
+  if(e.key==='Escape'){setRaw(false);return}
+  let s=null;
+  if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.length===1){const c=e.key.toUpperCase().charCodeAt(0);if(c>=64&&c<=95)s=String.fromCharCode(c-64)}
+  else if(KEYS[e.key])s=KEYS[e.key];
+  else if(e.key.length===1&&!e.metaKey)s=e.key;
+  if(s!=null){e.preventDefault();sendBytes(enc.encode(s))}
+});
+$('term').addEventListener('paste',e=>{if(!rawMode)return;e.preventDefault();sendBytes(enc.encode(e.clipboardData.getData('text')))});
+$('term').addEventListener('mouseup',()=>{const s=String(getSelection());$('f-sel').textContent=s?s.length+' chars selected':''});
+
+/* ---------- macros ---------- */
+async function loadMacros(){try{const r=await fetch('/api/macros');macros=await r.json()}catch(e){macros=[]}renderMacros()}
+function renderMacros(){
+  const m=$('macros');m.innerHTML='';
+  macros.forEach((x,i)=>{m.insertAdjacentHTML('beforeend','<span class="macro"><button class="btn small" data-i="'+i+'" title="'+esc(x.c)+'">'+esc(x.n)+'</button><button class="x" data-x="'+i+'">✕</button></span>')});
+  $('m-edit').hidden=!macros.length;$('cmds').hidden=!macros.length;m.classList.toggle('editing',editing);m.parentElement.classList.toggle('editing',editing);
+}
+$('macros').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.x!==undefined){macros.splice(+b.dataset.x,1);await saveMacros();return}
+  const x=macros[+b.dataset.i];if(x)sendLine(x.c,x.le)};
+async function saveMacros(){try{await api('/api/macros',macros)}catch(e){}renderMacros()}
+$('m-add').onclick=async()=>{const r=await ask('Add a command',[{label:'Command',mono:true,hint:'Bytes: hex: 01 02 FF. Ctrl+C: \\x03'},{label:'Name on the button',hint:'Empty: the command itself.'}]);
+  if(!r||!r[0])return;macros.push({n:(r[1]||r[0]).slice(0,18),c:r[0],le:+$('le').value});await saveMacros()};
+$('m-edit').onclick=e=>{editing=!editing;e.currentTarget.textContent=editing?'Done':'Remove some';renderMacros()};
+
+/* ---------- watch ---------- */
+let wre=[];
+function compileWatch(){wre=watches.map(w=>new RegExp(w.p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'))}
+function renderWatch(){
+  compileWatch();const box=$('watch');box.innerHTML='';
+  watches.forEach((w,i)=>box.insertAdjacentHTML('beforeend','<div class="w"><code>'+esc(w.p)+'</code><span class="n'+(w.n?' hot':'')+'" data-z="'+i+'" title="Times seen; click to reset">'+w.n+'</span><button data-d="'+i+'" title="Remove">✕</button></div>'));
+  LS.set('watch',watches);
+}
+let lastAlert=0;
+function checkWatch(ln){if(ln.cls==='tx'||ln.cls==='sys')return;
+  wre.forEach((re,i)=>{if(re.test(ln.text)){watches[i].n++;ln.cls='err';alertWatch(watches[i].p,ln.text)}});
+  if(wre.length)renderWatchCounts();
+}
+function checkWatchLive(){}
+function renderWatchCounts(){[...$('watch').querySelectorAll('.n')].forEach((e,i)=>{if(watches[i]){e.textContent=watches[i].n;e.classList.toggle('hot',watches[i].n>0)}})}
+let flashT=0;
+function alertWatch(p,text){
+  const now=Date.now();if(now-lastAlert<4000)return;lastAlert=now;
+  toast('Alert: '+p,true);
+  if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification((dev?dev.settings.name:'Bridge')+': '+p,{body:text.slice(0,140)});
+  if(document.hidden){let k=0;clearInterval(flashT);const base=document.title;flashT=setInterval(()=>{document.title=(k++%2?'⚠ '+p:base);if(!document.hidden){clearInterval(flashT);document.title=base}},900)}
+}
+$('watch').onclick=e=>{const d=e.target.closest('[data-d]'),z=e.target.closest('[data-z]');if(d){watches.splice(+d.dataset.d,1);renderWatch()}else if(z){watches[+z.dataset.z].n=0;renderWatch()}};
+$('w-add').onclick=async()=>{const r=await ask('Add an alert',[{label:'Alert me when a line contains',mono:true}]);const p=r&&r[0];if(!p)return;watches.push({p,n:0});renderWatch();if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()};
+renderWatch();
+
+/* ---------- sparkline ---------- */
+function drawSpark(){
+  const c=$('spark'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(!w)return;
+  c.width=w*r;c.height=h*r;const g=c.getContext('2d');g.scale(r,r);
+  const cs=getComputedStyle(document.documentElement),acc=cs.getPropertyValue('--accent').trim(),ln=cs.getPropertyValue('--line').trim();
+  const max=Math.max(64,...rates);g.clearRect(0,0,w,h);
+  g.strokeStyle=ln;g.lineWidth=1;g.beginPath();g.moveTo(0,h-.5);g.lineTo(w,h-.5);g.stroke();
+  g.beginPath();rates.forEach((v,i)=>{const x=i/(rates.length-1)*w,y=h-2-(v/max)*(h-8);i?g.lineTo(x,y):g.moveTo(x,y)});
+  g.strokeStyle=acc;g.lineWidth=1.6;g.lineJoin='round';g.stroke();
+  g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.globalAlpha=.12;g.fillStyle=acc;g.fill();g.globalAlpha=1;
+  g.fillStyle=cs.getPropertyValue('--ink-3').trim();g.font='11px '+cs.getPropertyValue('--mono');g.fillText('rx, last minute · peak '+fmtB(Math.max(...rates))+'/s',2,11);
+}
+addEventListener('resize',drawSpark);
+
+/* ---------- events ---------- */
+function evTime(t){return offset!=null?clock(offset+t).slice(0,8):''}
+function renderEvents(list){const u=$('events');u.innerHTML='';(list||[]).slice().reverse().forEach(e=>u.insertAdjacentHTML('beforeend',evHtml(e)))}
+function evHtml(e){return '<li><time>'+evTime(e.t)+'</time><span>'+esc(plain(e.what))+(e.who?' <span class="who">· '+esc(e.who)+'</span>':'')+'</span></li>'}
+
+/* ---------- WebSocket ---------- */
+const PLAIN={'reset':'Device reset','reset into bootloader':'Device restarted in flashing mode','reset held':'Device held in reset','reset released':'Device released from reset','power on':'Device power on','power off':'Device power off','power cycle':'Device turned off and on'};
+const plain=w=>PLAIN[w]||w[0].toUpperCase()+w.slice(1);
+let retry=500;
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>{wsOk=true;retry=500;if(pin)ws.send(JSON.stringify({auth:pin}));clearTerm();say()};
+  ws.onclose=()=>{wsOk=false;checking=false;say();setTimeout(connect,retry);retry=Math.min(retry*2,8000)};
+  ws.onmessage=e=>{
+    if(typeof e.data!=='string'){onRecords(e.data);return}
+    let m;try{m=JSON.parse(e.data)}catch(x){return}
+    switch(m.ev){
+      case 'hello':offset=Date.now()-m.now;break;
+      case 'status':renderStatus(m);rates.push(m.rate);rates.shift();drawSpark();break;
+      case 'event':$('events').insertAdjacentHTML('afterbegin',evHtml(m));if(m.what!=='settings changed')sysLine(plain(m.what));
+        /* show it now, not at the next status a second later */
+        if(dev&&dev.status){const x=dev.status,w=m.what;if(w==='power on')x.power=true;else if(w==='power off')x.power=false;else if(w==='reset held')x.holding=true;else if(w==='reset released')x.holding=false;renderStatus(Object.assign({},x,{now:undefined}))}
+        if(/^(reset|power)/.test(m.what))toast(plain(m.what)+'.');break;
+      case 'settings':loadState();break;
+      case 'macros':loadMacros();break;
+      case 'tick':break;
+      case 'auth':if(!m.ok&&pin){pin='';LS.set('pin','');}setAuthed(m.ok||!(dev&&dev.settings.has_pin));break;
+      case 'detect':
+        if(m.state==='try')detUI(Math.round(((m.pass-1)*m.of+m.step)/(m.of*(detReset?2:1))*100),(m.pass>1?'Restarted the device, listening at ':'Listening at ')+m.baud+'…');
+        else detDone(m);
+        break;
+    }
+  };
+}
+
+/* ---------- PIN ---------- */
+$('pin-go').onclick=unlock;$('pin-in').onkeydown=e=>{if(e.key==='Enter')unlock()};
+async function unlock(){pin=$('pin-in').value;LS.set('pin',pin);$('pin-in').value='';
+  if(ws&&wsOk)ws.send(JSON.stringify({auth:pin}));
+  try{const s=await api('/api/state');dev=s;setAuthed(s.authed);if(!s.authed)toast('Wrong PIN.',true)}catch(e){}}
+
+/* ---------- dialogs ---------- */
+function openD(id){$(id).classList.add('show')}
+function closeD(id){$(id).classList.remove('show')}
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.scrim').classList.remove('show'));
+document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('mousedown',e=>{if(e.target===s&&s.id!=='d-setup')s.classList.remove('show')}));
+$('b-help').onclick=()=>openD('d-help');
+
+/* settings */
+$('b-set').onclick=()=>{if(!dev)return;const s=dev.settings,d=dev.device;
+  $('s-name').value=s.name;$('s-ssid').value=$('s-ssid').dataset.was=s.ssid;$('s-pass').value='';$('s-key').value='';$('s-key').placeholder=s.has_key?'Set · unchanged if empty':'None';
+  $('s-pin').value='';$('s-pin').placeholder=s.has_pin?'Set':'None';
+  $('s-rstw').checked=rstOn();$('s-pwrw').checked=pwrOn();$('f-pboot').hidden=!pwrOn();
+  $('s-pal').value=s.pwr_active_high?'1':'0';$('s-pboot').value=String(s.pwr_boot);$('s-rst').value=s.rst_ms;$('s-cyc').value=s.cycle_ms;
+  $('s-usb').checked=s.usb_mirror;$('s-fwd').checked=s.forward;$('s-br').value=s.brightness;$('s-brv').textContent=s.brightness+'%';
+  $('s-info').innerHTML=[['Firmware',d.firmware],['Board',d.board],['ESP-IDF',d.idf],['Pinscope SDK',d.sdk],['Local address',d.host+'.local'],['Hotspot',d.hotspot_name],['Free memory',fmtB(dev.status.heap)]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(String(v))+'</dd>').join('');
+  $('s-namehint').textContent='Address on your network: '+d.host+'.local';
+  $('s-nets').hidden=true;tab('net');openD('d-set')};
+function tab(t){document.querySelectorAll('#s-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==t)}
+$('s-tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)};
+$('s-pwrw').onchange=e=>$('f-pboot').hidden=!e.target.checked;
+$('s-br').oninput=e=>$('s-brv').textContent=e.target.value+'%';
+/* One Save for everything. On the hotspot a new network is tried first, with the result shown here. */
+let pickedOpen='';
+$('s-save').onclick=async()=>{
+  const ssid=$('s-ssid').value.trim(),pass=$('s-pass').value,key=$('s-key').value.trim(),name=$('s-name').value.trim();
+  const moved=ssid!==$('s-ssid').dataset.was,net=moved||!!pass||!!key,open=ssid===pickedOpen;
+  if(net&&!ssid){tab('net');toast('Network name missing.',true);return}
+  if(moved&&!pass&&!open){tab('net');toast('Type the password of '+ssid+'.',true);$('s-pass').focus();return}
+  if(key&&!key.startsWith('psk_')){tab('net');toast('A project key starts with psk_.',true);$('s-key').focus();return}
+  const b=$('s-save');b.disabled=true;b.textContent='Saving…';
+  try{
+    if(!$('s-pwrw').checked&&!dev.status.power)await act('power_on');
+    await api('/api/settings',{name:name||undefined,rst_wired:$('s-rstw').checked,pwr_wired:$('s-pwrw').checked,pwr_active_high:$('s-pal').value==='1',pwr_boot:+$('s-pboot').value,rst_ms:+$('s-rst').value,cycle_ms:+$('s-cyc').value,usb_mirror:$('s-usb').checked,forward:$('s-fwd').checked,brightness:+$('s-br').value});
+    if(net){
+      const w={ssid,name};if(pass||moved)w.pass=pass;if(key)w.key=key;
+      const test=!!(dev.status.hotspot&&(moved||pass));if(test)w.test=true;
+      const r=await api('/api/wifi',w);closeD('d-set');
+      if(r.testing){openD('d-setup');wizard(3);joinWatch(ssid)}else toast('Saved. The bridge restarts and joins '+ssid+'.')
+    }else{closeD('d-set');toast('Saved.')}
+  }catch(e){if(e.message!=='pin')toast('Not saved: the bridge did not answer. Is this computer still on its network?',true)}
+  b.disabled=false;b.textContent='Save'};
+$('s-pinset').onclick=async()=>{const p=$('s-pin').value;if(!p){toast('Type a PIN first.',true);return}try{await api('/api/settings',{pin:p});pin=p;LS.set('pin',p);toast('PIN set. This browser stays unlocked.')}catch(e){}};
+$('s-pinclr').onclick=async()=>{if(!await sure('Remove the PIN?','Anyone who opens this page can then control the device.','Remove'))return;try{await api('/api/settings',{pin:''});toast('PIN removed.')}catch(e){}};
+$('s-scan').onclick=()=>scan($('s-nets'),(ssid,open)=>{$('s-ssid').value=ssid;pickedOpen=open?ssid:'';$('s-pass').focus()});
+$('s-restart').onclick=async()=>{if(await sure('Restart the bridge?','The device keeps running. The page comes back by itself.','Restart'))act('restart')};
+$('s-hot').onclick=()=>{act('hotspot');toast('Hotspot '+(dev?dev.device.hotspot_name:'')+' is open for 15 minutes.')};
+
+async function scan(box,pick){
+  box.hidden=false;box.innerHTML='<div style="padding:12px;color:var(--ink-3)">Looking for networks…</div>';
+  let list=[];try{list=await api('/api/scan')}catch(e){box.innerHTML='<div style="padding:12px;color:var(--bad)">Could not scan.</div>';return}
+  list.sort((a,b)=>b.rssi-a.rssi);
+  box.innerHTML=list.length?'':'<div style="padding:12px;color:var(--ink-3)">No networks found.</div>';
+  list.forEach(n=>{const lvl=n.rssi>-55?4:n.rssi>-65?3:n.rssi>-75?2:1;const b=document.createElement('button');b.type='button';
+    b.innerHTML=esc(n.ssid)+(n.open?' <span class="muted">· open</span>':'')+'<span class="bars">'+[1,2,3,4].map(i=>'<i class="'+(i<=lvl?'f':'')+'" style="height:'+(i*3)+'px"></i>').join('')+'</span>';
+    b.onclick=()=>{box.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');pick(n.ssid,n.open)};box.appendChild(b)});
+}
+
+/* first start */
+let wstep=1;
+function openSetup(){openD('d-setup');$('w-name').value=dev.settings.name;scan($('w-nets'),s=>{$('w-ssid').value=s;$('w-pass').focus()});wizard(1)}
+function wizard(n){wstep=n;[1,2,3].forEach(i=>{$('w'+i).hidden=i!==n;$('st'+i).classList.toggle('on',i<=n)});
+  $('w-back').hidden=n!==2;$('w-skip').hidden=n!==1;$('w-next').textContent=n===1?'Next':n===2?'Save and connect':'Close';
+  if(n===1){$('w-title').textContent="Hello. Let's get your bridge online.";$('w-sub').textContent='Pick the Wi-Fi network it should join. No Wi-Fi where it is? Skip, and use it over this hotspot.';$('w3').style.textAlign='center'}
+  if(n===2){$('w-title').textContent='Almost there.';$('w-sub').textContent='A name, and Pinscope if you want it from anywhere.'}
+  if(n===3){$('w-title').textContent='Connecting…';$('w-sub').textContent='';$('w-next').hidden=true;$('w-skip').hidden=true}
+  else $('w-next').hidden=false}
+$('w-back').onclick=()=>wizard(1);
+/* Enter moves on: from the network name to the password, from the password (or step 2) to Next. */
+['w-ssid','w-pass','w-name','w-key'].forEach(id=>$(id).addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;e.preventDefault();
+  if(id==='w-ssid')$('w-pass').focus();else $('w-next').click()}));
+$('w-skip').onclick=()=>{LS.set('skipSetup',true);closeD('d-setup')};
+$('w-next').onclick=async()=>{
+  if(wstep===1){if(!$('w-ssid').value.trim()){toast('Pick a network.',true);return}wizard(2);$('w-name').focus();return}
+  if(wstep===2){const b={ssid:$('w-ssid').value.trim(),pass:$('w-pass').value,name:$('w-name').value.trim(),key:$('w-key').value.trim()};
+    try{await api('/api/wifi',Object.assign({test:true},b))}catch(e){return}
+    wizard(3);joinWatch(b.ssid)}};
+
+/* After the wizard: the bridge joins the network while the hotspot stays up, so the
+ * new address can be shown here before the phone goes back to its usual Wi-Fi. */
+async function joinWatch(ssid){
+  const w=$('w3'),t0=Date.now();
+  w.innerHTML='<p style="font-size:15px;margin:0 0 6px"><b>Joining '+esc(ssid)+'…</b></p><p class="muted" style="margin:0">A few seconds. This phone or computer may drop off the hotspot for a moment and come back.</p>';
+  for(;;){
+    await new Promise(r=>setTimeout(r,1200));
+    let x;try{x=(await api('/api/state')).status}catch(e){if(Date.now()-t0>90000)break;continue}
+    if(x.wifi&&x.ip){
+      $('w-title').textContent='Connected.';
+      const ip='http://'+x.ip,lo='http://'+x.host+'.local';
+      w.style.textAlign='left';
+      w.innerHTML='<p style="font-size:15px;margin:0 0 10px"><b>The bridge is on '+esc(ssid)+'.</b></p>'+
+        '<p class="muted" style="margin:0 0 6px">Its address there. Write it down or bookmark it after you switch back:</p>'+
+        '<div class="mono" style="font-size:16px;margin:0 0 4px"><b>'+esc(ip)+'</b></div>'+
+        '<div class="mono" style="margin:0 0 12px">'+esc(lo)+' <span class="muted" style="font-family:inherit;font-size:12.5px">(works on most computers and iPhones)</span></div>'+
+        '<p class="muted" style="margin:0 0 12px">Now switch this phone or computer back to <b>'+esc(ssid)+'</b> and open the address. '+
+        (dev.settings.has_key||x.pinscope!=='off'?'It also shows up in your Pinscope dashboard in a few seconds. ':'')+
+        'The hotspot closes when you press Done, or by itself in 10 minutes.</p>'+
+        '<button class="btn accent" id="w-done" style="width:100%">Done</button>';
+      $('w-done').onclick=async()=>{try{await api('/api/action',{do:'restart'})}catch(e){}closeD('d-setup');toast('The bridge restarts on '+ssid+'.')};
+      return;
+    }
+    const bad=x.wifi_err&&Date.now()-t0>6000;
+    if(bad||Date.now()-t0>45000){
+      $('w-title').textContent='Not connected.';
+      const why=x.wifi_err==='password'?'The password seems wrong.':x.wifi_err==='not found'?esc(ssid)+' is not in range of the bridge.':'It did not answer in time.';
+      w.innerHTML='<p style="font-size:15px;margin:0 0 8px"><b>Could not join '+esc(ssid)+'.</b></p><p class="muted" style="margin:0 0 12px">'+why+'</p><button class="btn" id="w-again">Try again</button>';
+      $('w-again').onclick=()=>{openSetup();$('w-ssid').value=ssid};
+      return;
+    }
+  }
+  w.innerHTML='<p class="muted">The phone lost the hotspot. Join <b>'+esc(dev.device.hotspot_name)+'</b> again to see the result, or look for the bridge on '+esc(ssid)+'.</p>';
+}
+
+/* ---------- shortcuts ---------- */
+addEventListener('keydown',e=>{
+  const inField=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if(e.key==='Escape'){document.querySelectorAll('.scrim.show').forEach(s=>{if(s.id!=='d-setup')s.classList.remove('show')});if(document.activeElement===$('q'))$('q').blur();if(!wide.matches)showMore(false)}
+  if(rawMode&&document.activeElement===$('term'))return;
+  if((e.key==='k'||e.key==='K')&&(e.ctrlKey||e.metaKey)&&e.shiftKey){e.preventDefault();setRaw(!rawMode);return}
+  if((e.key==='r'||e.key==='R')&&(e.ctrlKey||e.metaKey)&&e.shiftKey){e.preventDefault();act('reset');return}
+  if((e.key==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!inField)){e.preventDefault();$('q').focus();$('q').select();return}
+  if(e.key==='l'&&e.ctrlKey){e.preventDefault();clearTerm();return}
+  if(e.key==='?'&&!inField){openD('d-help')}
+});
+
+/* ---------- start ---------- */
+loadState().then(()=>{connect();loadMacros()});
+setInterval(()=>{if(!wsOk)loadState()},5000);
+drawSpark();
+</script>
+</body>
+</html>

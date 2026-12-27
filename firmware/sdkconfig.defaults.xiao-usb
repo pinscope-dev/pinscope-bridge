@@ -1,0 +1,3 @@
+# Plain ESP32-C3 board (XIAO ESP32C3 and others) with USB as on the real board (the target's serial port and
+# setup from pinscope.dev). Our log goes to UART0 (D6/D7), so it is not visible on USB.
+CONFIG_BRIDGE_DEVKIT=y

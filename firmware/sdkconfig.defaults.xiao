@@ -1,0 +1,6 @@
+# Plain ESP32-C3 board (XIAO ESP32C3 and others) with our log on USB, for debugging (tools/flash.sh --xiao).
+# Pins are the Bridge's: D1=IO3 PWR, D2=IO4 TX, D3=IO5 RX, D4=IO6 RST, D5=IO7 BOOT, D10=IO10 LED.
+CONFIG_BRIDGE_DEVKIT=y
+# Our log on USB, so the XIAO needs nothing but a USB cable.
+# CONFIG_ESP_CONSOLE_UART_DEFAULT is not set
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

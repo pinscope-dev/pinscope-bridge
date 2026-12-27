@@ -1,0 +1,30 @@
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# A new image that never reaches the server is rolled back by the bootloader.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# The bridge's own log goes to UART0 (test pads TX0/RX0/GND on the back).
+# USB is kept free: it carries the target's serial port to a computer.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Web page: WebSocket terminal; headers through the Pinscope proxy can be long.
+CONFIG_HTTPD_WS_SUPPORT=y
+# ESP-IDF 6 tells us about a new page only through this callback
+CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+CONFIG_HTTPD_MAX_URI_LEN=512
+CONFIG_LWIP_MAX_SOCKETS=16
+
+# Pinscope: classic handshake for now (post-quantum: CONFIG_PINSCOPE_PQ=y); the dashboard log is the target's output, not ours.
+CONFIG_PINSCOPE_PQ=n
+CONFIG_PINSCOPE_LOG_CAPTURE=n
+# Several open consoles and a busy target: by default lwIP takes a full 1.5 KB packet for every
+# small send, up to 24 KB a connection, and Wi-Fi does not recover when the memory runs out.
+CONFIG_LWIP_TCP_OVERSIZE_QUARTER_MSS=y
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16

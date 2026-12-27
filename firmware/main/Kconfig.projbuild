@@ -1,0 +1,27 @@
+menu "Pinscope Bridge"
+
+    config BRIDGE_WIFI_SSID
+        string "Wi-Fi network (optional)"
+        default ""
+        help
+            Built into the firmware for a first start without the setup hotspot.
+            Settings saved from the web page take precedence.
+
+    config BRIDGE_WIFI_PASSWORD
+        string "Wi-Fi password (optional)"
+        default ""
+
+    config BRIDGE_PROJECT_KEY
+        string "Pinscope project key (optional)"
+        default ""
+        help
+            From the Pinscope dashboard. Can also be entered on the setup page.
+
+    config BRIDGE_DEVKIT
+        bool "Build for a plain ESP32-C3 board (XIAO ESP32C3 and others)"
+        default n
+        help
+            RST and BOOT drive the target directly (open drain, low = active)
+            instead of through the board's transistors. Use sdkconfig.defaults.xiao-usb.
+
+endmenu

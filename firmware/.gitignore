@@ -1,0 +1,9 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+release/
+build-xiao/
+build-xiao-usb/
+build-pub/
+build-pub-c3/
